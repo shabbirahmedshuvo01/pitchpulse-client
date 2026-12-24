@@ -159,8 +159,12 @@ function OwnerDashboardContent() {
       return;
     }
 
+   const locationValue =
+      parsed.data.address?.trim() || parsed.data.city?.trim() || "";
+
     const payload = {
       ...parsed.data,
+      location: locationValue,
       amenities: (parsed.data.amenities || "")
         .split(",")
         .map((a) => a.trim())
