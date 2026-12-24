@@ -228,7 +228,7 @@ function TurfsListingContent() {
           <label htmlFor="sort-select" className="sr-only">
             Sort turfs
           </label>
-          <select
+       <select
             id="sort-select"
             value={sortBy}
             onChange={(e) => {
@@ -238,9 +238,10 @@ function TurfsListingContent() {
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none"
           >
             <option value="recommended">Sort: Recommended</option>
-            <option value="pricePerHour:asc">Price: Low to High</option>
-            <option value="pricePerHour:desc">Price: High to Low</option>
-            <option value="rating:desc">Top Rated</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
           </select>
         </div>
       </div>
