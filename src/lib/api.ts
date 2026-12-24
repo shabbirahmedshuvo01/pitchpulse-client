@@ -2,6 +2,61 @@ const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
+const TOKEN_STORAGE_KEY = "pitchpulse_token";
+let inMemoryToken: string | null = null;
+
+export function getAuthToken(): string | null {
+  if (inMemoryToken) return inMemoryToken;
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (stored) {
+        inMemoryToken = stored;
+        return stored;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return null;
+}
+
+export function setAuthToken(token: string | null): void {
+  inMemoryToken = token;
+  if (typeof window !== "undefined") {
+    try {
+      if (token) {
+        window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+      } else {
+        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+}
+
+export function clearAuthToken(): void {
+  setAuthToken(null);
+}
+
+export function extractAuthToken(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const obj = payload as Record<string, unknown>;
+  if (typeof obj.token === "string" && obj.token) return obj.token;
+  if (typeof obj.accessToken === "string" && obj.accessToken) {
+    return obj.accessToken;
+  }
+  if (obj.data && typeof obj.data === "object") {
+    const data = obj.data as Record<string, unknown>;
+    if (typeof data.token === "string" && data.token) return data.token;
+    if (typeof data.accessToken === "string" && data.accessToken) {
+      return data.accessToken;
+    }
+  }
+  return null;
+}
+
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -30,13 +85,17 @@ async function request<T>(
   const isFormData =
     typeof FormData !== "undefined" && body instanceof FormData;
 
+  const token = getAuthToken();
+  const requestHeaders: Record<string, string> = {
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(headers as Record<string, string> | undefined),
+  };
+
   const response = await fetch(url, {
     ...rest,
     credentials: "include",
-    headers: {
-      ...(isFormData ? {} : { "Content-Type": "application/json" }),
-      ...headers,
-    },
+    headers: requestHeaders,
     body:
       body === undefined
         ? undefined
@@ -44,6 +103,10 @@ async function request<T>(
           ? body
           : JSON.stringify(body),
   });
+
+  if (response.status === 401) {
+    clearAuthToken();
+  }
 
   const contentType = response.headers.get("content-type") || "";
   const isJson = contentType.includes("application/json");

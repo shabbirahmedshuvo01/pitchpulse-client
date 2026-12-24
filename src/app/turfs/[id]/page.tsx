@@ -151,11 +151,13 @@ function TurfDetailsContent({
 
     try {
       // 1. Create booking
+      const timeSlot = `${selectedSlot.startTime}-${selectedSlot.endTime}`;
       const bookingRes = await api.post<BookingResponse>("/api/bookings", {
         turfId: turf.id,
         date: selectedDate,
         startTime: selectedSlot.startTime,
         endTime: selectedSlot.endTime,
+        timeSlot,
         slotId: selectedSlot.id,
         totalAmount: selectedSlot.price || turf.pricePerHour,
       });

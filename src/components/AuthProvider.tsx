@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, clearAuthToken, setAuthToken } from "@/lib/api";
 import { normalizeRole, type User } from "@/lib/types";
 
 interface AuthContextValue {
@@ -104,12 +104,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Clear local state even if the logout endpoint fails
     } finally {
+      clearAuthToken();
       setUser(null);
     }
   }, []);
 
   useEffect(() => {
     let active = true;
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const tokenFromUrl = params.get("token");
+      if (tokenFromUrl) {
+        setAuthToken(tokenFromUrl);
+        params.delete("token");
+        const remaining = params.toString();
+        const cleanUrl = `${window.location.pathname}${
+          remaining ? `?${remaining}` : ""
+        }${window.location.hash}`;
+        window.history.replaceState({}, "", cleanUrl);
+      }
+    }
 
     api
       .get<unknown>("/api/auth/me")

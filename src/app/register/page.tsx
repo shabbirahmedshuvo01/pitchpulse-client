@@ -5,7 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, Trophy, User as UserIcon } from "lucide-react";
 import { extractNormalizedUser, useAuth } from "@/components/AuthProvider";
-import { API_BASE_URL, api, ApiError } from "@/lib/api";
+import {
+  API_BASE_URL,
+  api,
+  ApiError,
+  extractAuthToken,
+  setAuthToken,
+} from "@/lib/api";
 import {
   getDashboardPathForRole,
   registerSchema,
@@ -41,6 +47,10 @@ export default function RegisterPage() {
         password: parsed.data.password,
         role: toBackendRole(parsed.data.role),
       });
+      const token = extractAuthToken(response);
+      if (token) {
+        setAuthToken(token);
+      }
       const immediateUser = extractNormalizedUser(response);
       if (immediateUser) {
         setUser(immediateUser);

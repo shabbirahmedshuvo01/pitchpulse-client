@@ -1,26 +1,50 @@
 "use client";
 
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, Trophy } from "lucide-react";
 import { extractNormalizedUser, useAuth } from "@/components/AuthProvider";
 import { LoadingState } from "@/components/ui";
-import { API_BASE_URL, api, ApiError } from "@/lib/api";
+import {
+  API_BASE_URL,
+  api,
+  ApiError,
+  extractAuthToken,
+  setAuthToken,
+} from "@/lib/api";
 import { getDashboardPathForRole, loginSchema } from "@/lib/types";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshUser, setUser } = useAuth();
+  const { user, refreshUser, setUser } = useAuth();
 
   const redirectTo = searchParams.get("redirect");
   const oauthError = searchParams.get("error");
+  const tokenParam = searchParams.get("token");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(oauthError);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (tokenParam) {
+      setAuthToken(tokenParam);
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("token");
+      const remaining = nextParams.toString();
+      router.replace(`/login${remaining ? `?${remaining}` : ""}`);
+      void refreshUser();
+    }
+  }, [tokenParam, searchParams, router, refreshUser]);
+
+  useEffect(() => {
+    if (user) {
+      router.replace(redirectTo || getDashboardPathForRole(user.role));
+    }
+  }, [user, redirectTo, router]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -35,6 +59,10 @@ function LoginForm() {
     setIsSubmitting(true);
     try {
       const response = await api.post<unknown>("/api/auth/login", parsed.data);
+      const token = extractAuthToken(response);
+      if (token) {
+        setAuthToken(token);
+      }
       const immediateUser = extractNormalizedUser(response);
       if (immediateUser) {
         setUser(immediateUser);
