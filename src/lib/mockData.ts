@@ -1,100 +1,13 @@
-import type { TimeSlot, Turf } from "@/lib/types";
+import type { TimeSlot } from "@/lib/types";
 
-export const MOCK_TURFS: Turf[] = [
-  {
-    id: "emerald-arena-5v5",
-    name: "Emerald Arena 5v5",
-    city: "Dhaka",
-    address: "Road 12, Banani, Dhaka",
-    sport: "Football",
-    surface: "FIFA Pro Artificial Grass",
-    pricePerHour: 2400,
-    rating: 4.9,
-    reviewCount: 128,
-    amenities: ["Floodlights", "Locker Room", "Drinking Water", "Parking"],
-    description:
-      "Premium shock-absorbing 5v5 and 6v6 artificial turf pitch with LED stadium floodlights, shaded player dugouts, and clean changing rooms.",
-  },
-  {
-    id: "pulse-box-cricket",
-    name: "Pulse Box Cricket Hub",
-    city: "Dhaka",
-    address: "Sector 7, Uttara, Dhaka",
-    sport: "Cricket",
-    surface: "High-Density Astro Turf",
-    pricePerHour: 2000,
-    rating: 4.7,
-    reviewCount: 94,
-    amenities: ["Floodlights", "Bowling Machine", "Scoreboard", "Cafe"],
-    description:
-      "All-weather enclosed box cricket arena featuring high-netting overhead clearance, digital scoreboard, and optional bowling machine rentals.",
-  },
-  {
-    id: "skyline-shuttle-club",
-    name: "Skyline Shuttle Club",
-    city: "Chattogram",
-    address: "GEC Circle, Chattogram",
-    sport: "Badminton",
-    surface: "BWF Synthetic Mat",
-    pricePerHour: 1100,
-    rating: 4.8,
-    reviewCount: 76,
-    amenities: ["Air Conditioned", "Pro Lighting", "Racket Rental", "Showers"],
-    description:
-      "Four tournament-grade indoor badminton courts with anti-glare overhead lighting, cushioned wooden subflooring, and climate control.",
-  },
-  {
-    id: "greenfield-7v7",
-    name: "Greenfield 7v7 Stadium",
-    city: "Dhaka",
-    address: "Bashundhara R/A, Block D, Dhaka",
-    sport: "Football",
-    surface: "Hybrid Turf",
-    pricePerHour: 3600,
-    rating: 4.9,
-    reviewCount: 210,
-    amenities: ["Floodlights", "Parking", "First Aid", "Spectator Stand"],
-    description:
-      "Spacious 7v7 turf pitch ideal for corporate leagues, weekend friendlies, and evening tournaments with seating for 80+ spectators.",
-  },
-  {
-    id: "crest-tennis-courts",
-    name: "Crest Clay & Hard Courts",
-    city: "Sylhet",
-    address: "Zindabazar, Sylhet",
-    sport: "Tennis",
-    surface: "Acrylic Hard Court",
-    pricePerHour: 1500,
-    rating: 4.6,
-    reviewCount: 41,
-    amenities: ["Floodlights", "Ball Hopper", "Locker Room", "Parking"],
-    description:
-      "ITF-standard acrylic hard courts with crisp line markings, windbreakers, and evening floodlight availability.",
-  },
-  {
-    id: "metro-hoops-court",
-    name: "Metro Hoops Indoor",
-    city: "Dhaka",
-    address: "Dhanmondi 27, Dhaka",
-    sport: "Basketball",
-    surface: "Maple Hardwood",
-    pricePerHour: 2200,
-    rating: 4.8,
-    reviewCount: 63,
-    amenities: ["Air Conditioned", "Shot Clock", "Locker Room", "Drinking Water"],
-    description:
-      "Full-size indoor maple hardwood basketball court with tempered glass backboards and 24-second shot clocks.",
-  },
-];
-
-export const MOCK_SLOTS: TimeSlot[] = [
-  { id: "slot-1", startTime: "06:00 AM", endTime: "07:00 AM", price: 1800, isAvailable: true },
-  { id: "slot-2", startTime: "07:00 AM", endTime: "08:00 AM", price: 1800, isAvailable: false },
-  { id: "slot-3", startTime: "08:00 AM", endTime: "09:00 AM", price: 2000, isAvailable: true },
-  { id: "slot-4", startTime: "04:00 PM", endTime: "05:00 PM", price: 2200, isAvailable: true },
-  { id: "slot-5", startTime: "05:00 PM", endTime: "06:00 PM", price: 2400, isAvailable: false },
-  { id: "slot-6", startTime: "06:00 PM", endTime: "07:00 PM", price: 2600, isAvailable: true },
-  { id: "slot-7", startTime: "07:00 PM", endTime: "08:00 PM", price: 2800, isAvailable: true },
-  { id: "slot-8", startTime: "08:00 PM", endTime: "09:00 PM", price: 2800, isAvailable: false },
-  { id: "slot-9", startTime: "09:00 PM", endTime: "10:00 PM", price: 2600, isAvailable: true },
+export const DEFAULT_SLOTS: TimeSlot[] = [
+  { id: "slot-06", startTime: "06:00", endTime: "07:00", price: 0, isAvailable: true },
+  { id: "slot-07", startTime: "07:00", endTime: "08:00", price: 0, isAvailable: true },
+  { id: "slot-08", startTime: "08:00", endTime: "09:00", price: 0, isAvailable: true },
+  { id: "slot-16", startTime: "16:00", endTime: "17:00", price: 0, isAvailable: true },
+  { id: "slot-17", startTime: "17:00", endTime: "18:00", price: 0, isAvailable: true },
+  { id: "slot-18", startTime: "18:00", endTime: "19:00", price: 0, isAvailable: true },
+  { id: "slot-19", startTime: "19:00", endTime: "20:00", price: 0, isAvailable: true },
+  { id: "slot-20", startTime: "20:00", endTime: "21:00", price: 0, isAvailable: true },
+  { id: "slot-21", startTime: "21:00", endTime: "22:00", price: 0, isAvailable: true },
 ];

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, ApiError } from "@/lib/api";
-import type { User } from "@/lib/types";
+import { normalizeRole, type User } from "@/lib/types";
 
 interface AuthContextValue {
   user: User | null;
@@ -22,23 +22,52 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-interface MeResponse {
-  user?: User;
-  data?: User;
+interface RawUser {
+  id?: string;
+  _id?: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  isBlocked?: boolean;
+  status?: string;
+  avatarUrl?: string | null;
 }
 
-function extractUser(response: User | MeResponse | null): User | null {
-  if (!response) return null;
-  if ("email" in response && "role" in response) {
-    return response;
+interface MeResponse {
+  user?: RawUser;
+  data?: RawUser | { user?: RawUser };
+}
+
+export function extractNormalizedUser(response: unknown): User | null {
+  if (!response || typeof response !== "object") return null;
+
+  let raw: RawUser | undefined;
+  const obj = response as RawUser & MeResponse;
+
+  if (obj.email && obj.role) {
+    raw = obj;
+  } else if (obj.user && obj.user.email) {
+    raw = obj.user;
+  } else if (obj.data && typeof obj.data === "object") {
+    if ("email" in obj.data && obj.data.email) {
+      raw = obj.data as RawUser;
+    } else if ("user" in obj.data && obj.data.user) {
+      raw = obj.data.user;
+    }
   }
-  if ("user" in response && response.user) {
-    return response.user;
-  }
-  if ("data" in response && response.data) {
-    return response.data;
-  }
-  return null;
+
+  if (!raw || !raw.email) return null;
+
+  return {
+    id: raw.id || raw._id || "",
+    name: raw.name || raw.email.split("@")[0] || "User",
+    email: raw.email,
+    role: normalizeRole(raw.role),
+    rawRole: raw.role,
+    isBlocked: raw.isBlocked,
+    status: raw.status,
+    avatarUrl: raw.avatarUrl ?? null,
+  };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -46,20 +75,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadUser = useCallback(async (): Promise<User | null> => {
+  const refreshUser = useCallback(async (): Promise<User | null> => {
+    setIsLoading(true);
+    setError(null);
     try {
-      const response = await api.get<User | MeResponse>("/api/auth/me");
-      const currentUser = extractUser(response);
+      const response = await api.get<unknown>("/api/auth/me");
+      const currentUser = extractNormalizedUser(response);
       setUser(currentUser);
-      setError(null);
       return currentUser;
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         setUser(null);
-        setError(null);
         return null;
       }
-      // If backend is offline during initial frontend scaffolding, treat as unauthenticated
       setUser(null);
       setError(
         err instanceof Error ? err.message : "Unable to verify session."
@@ -69,12 +97,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     }
   }, []);
-
-  const refreshUser = useCallback(async (): Promise<User | null> => {
-    setIsLoading(true);
-    setError(null);
-    return loadUser();
-  }, [loadUser]);
 
   const logout = useCallback(async () => {
     try {
@@ -90,10 +112,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
 
     api
-      .get<User | MeResponse>("/api/auth/me")
+      .get<unknown>("/api/auth/me")
       .then((response) => {
         if (!active) return;
-        setUser(extractUser(response));
+        setUser(extractNormalizedUser(response));
         setError(null);
       })
       .catch((err) => {

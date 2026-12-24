@@ -4,25 +4,22 @@ import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, Trophy } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
+import { extractNormalizedUser, useAuth } from "@/components/AuthProvider";
 import { LoadingState } from "@/components/ui";
-import { api, ApiError } from "@/lib/api";
-import {
-  getDashboardPathForRole,
-  loginSchema,
-  type User,
-} from "@/lib/types";
+import { API_BASE_URL, api, ApiError } from "@/lib/api";
+import { getDashboardPathForRole, loginSchema } from "@/lib/types";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { refreshUser } = useAuth();
+  const { refreshUser, setUser } = useAuth();
 
   const redirectTo = searchParams.get("redirect");
+  const oauthError = searchParams.get("error");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(oauthError);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -37,22 +34,16 @@ function LoginForm() {
 
     setIsSubmitting(true);
     try {
-      const response = await api.post<{ user?: User } | User>(
-        "/api/auth/login",
-        parsed.data
-      );
-      const loadedUser = await refreshUser();
-      const targetUser =
-        loadedUser ||
-        (response && "role" in response
-          ? response
-          : response && "user" in response
-            ? response.user
-            : null);
+      const response = await api.post<unknown>("/api/auth/login", parsed.data);
+      const immediateUser = extractNormalizedUser(response);
+      if (immediateUser) {
+        setUser(immediateUser);
+      }
+      const loadedUser = (await refreshUser()) || immediateUser;
 
       const destination =
         redirectTo ||
-        (targetUser ? getDashboardPathForRole(targetUser.role) : "/");
+        (loadedUser ? getDashboardPathForRole(loadedUser.role) : "/");
       router.replace(destination);
     } catch (err) {
       setFormError(
@@ -63,6 +54,13 @@ function LoginForm() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleGoogleSignIn = () => {
+    const query = redirectTo
+      ? `?redirect=${encodeURIComponent(redirectTo)}`
+      : "";
+    window.location.assign(`${API_BASE_URL}/api/auth/google${query}`);
   };
 
   return (
@@ -80,14 +78,10 @@ function LoginForm() {
           </p>
         </div>
 
-        {/* Google Sign-In Placeholder */}
+        {/* Google Sign-In */}
         <button
           type="button"
-          onClick={() =>
-            setFormError(
-              "Google Sign-In is a placeholder — connect OAuth endpoint to enable."
-            )
-          }
+          onClick={handleGoogleSignIn}
           className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-emerald-700">

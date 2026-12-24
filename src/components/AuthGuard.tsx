@@ -4,11 +4,15 @@ import { useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { ErrorState, LoadingState } from "@/components/ui";
-import { getDashboardPathForRole, type UserRole } from "@/lib/types";
+import {
+  getDashboardPathForRole,
+  normalizeRole,
+  type UserRole,
+} from "@/lib/types";
 
 interface AuthGuardProps {
   children: ReactNode;
-  allowedRoles?: UserRole[];
+  allowedRoles?: Array<UserRole | "USER" | "PROVIDER" | "ADMIN">;
 }
 
 export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
@@ -31,14 +35,17 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
     return <LoadingState fullScreen message="Redirecting to login..." />;
   }
 
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
+  const normalizedUserRole = normalizeRole(user.role);
+  const normalizedAllowed = allowedRoles?.map((r) => normalizeRole(r));
+
+  if (normalizedAllowed && !normalizedAllowed.includes(normalizedUserRole)) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16">
         <ErrorState
           title="Access Denied"
-          message={`Your account role (${user.role}) does not have permission to view this page.`}
+          message={`Your account role (${normalizedUserRole}) does not have permission to view this page.`}
           actionLabel="Go to My Dashboard"
-          actionHref={getDashboardPathForRole(user.role)}
+          actionHref={getDashboardPathForRole(normalizedUserRole)}
         />
       </div>
     );

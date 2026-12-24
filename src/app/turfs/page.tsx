@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -12,70 +12,139 @@ import {
   Star,
 } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui";
-import { MOCK_TURFS } from "@/lib/mockData";
+import { api, ApiError } from "@/lib/api";
+import type { Turf } from "@/lib/types";
 
 const SPORTS = ["All", "Football", "Cricket", "Badminton", "Tennis", "Basketball"];
 const CITIES = ["All", "Dhaka", "Chattogram", "Sylhet"];
-const ITEMS_PER_PAGE = 4;
+const ITEMS_PER_PAGE = 6;
+
+interface RawTurf extends Partial<Turf> {
+  _id?: string;
+  sport?: string;
+}
+
+interface TurfsApiResponse {
+  data?: RawTurf[] | { turfs?: RawTurf[]; items?: RawTurf[]; total?: number; totalPages?: number };
+  turfs?: RawTurf[];
+  items?: RawTurf[];
+  meta?: { total?: number; page?: number; limit?: number; totalPages?: number };
+  total?: number;
+  totalPages?: number;
+}
+
+function normalizeTurf(raw: RawTurf): Turf {
+  return {
+    id: raw.id || raw._id || "",
+    name: raw.name || "Unnamed Turf",
+    city: raw.city || "",
+    address: raw.address || raw.city || "Location TBA",
+    sportType: raw.sportType || raw.sport || "Football",
+    surface: raw.surface,
+    pricePerHour: Number(raw.pricePerHour ?? 0),
+    rating: raw.rating,
+    reviewCount: raw.reviewCount,
+    amenities: Array.isArray(raw.amenities) ? raw.amenities : [],
+    description: raw.description || "",
+    imageUrl: raw.imageUrl,
+    status: raw.status,
+    isAvailable: raw.isAvailable,
+  };
+}
 
 function TurfsListingContent() {
   const searchParams = useSearchParams();
-  const initialQuery = searchParams.get("q") || "";
-  const initialSport = searchParams.get("sport") || "All";
+  const initialQuery = searchParams.get("q") || searchParams.get("search") || "";
+  const initialSport =
+    searchParams.get("sportType") || searchParams.get("sport") || "All";
 
   const [query, setQuery] = useState(initialQuery);
-  const [sport, setSport] = useState(
+  const [sportType, setSportType] = useState(
     SPORTS.includes(initialSport) ? initialSport : "All"
   );
   const [city, setCity] = useState("All");
   const [sortBy, setSortBy] = useState("recommended");
   const [page, setPage] = useState(1);
 
-  // Placeholder UI state flags for verifying loading/error/empty states
-  const [isLoading] = useState(false);
+  const [turfs, setTurfs] = useState<Turf[]>([]);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  const filteredTurfs = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("search", query.trim());
+    if (sportType !== "All") params.set("sportType", sportType);
+    if (city !== "All") params.set("city", city);
+    if (sortBy !== "recommended") params.set("sort", sortBy);
+    params.set("page", String(page));
+    params.set("limit", String(ITEMS_PER_PAGE));
 
-    const list = MOCK_TURFS.filter((turf) => {
-      const matchesQuery =
-        !normalizedQuery ||
-        turf.name.toLowerCase().includes(normalizedQuery) ||
-        turf.city.toLowerCase().includes(normalizedQuery) ||
-        turf.address.toLowerCase().includes(normalizedQuery) ||
-        turf.sport.toLowerCase().includes(normalizedQuery);
-      const matchesSport = sport === "All" || turf.sport === sport;
-      const matchesCity = city === "All" || turf.city === city;
-      return matchesQuery && matchesSport && matchesCity;
-    });
+    api
+      .get<TurfsApiResponse | RawTurf[]>(`/api/turfs?${params.toString()}`)
+      .then((res) => {
+        if (!active) return;
+        let rawList: RawTurf[] = [];
+        let pages = 1;
+        let total = 0;
 
-    switch (sortBy) {
-      case "price-asc":
-        return [...list].sort((a, b) => a.pricePerHour - b.pricePerHour);
-      case "price-desc":
-        return [...list].sort((a, b) => b.pricePerHour - a.pricePerHour);
-      case "rating":
-        return [...list].sort((a, b) => b.rating - a.rating);
-      default:
-        return list;
-    }
-  }, [query, sport, city, sortBy]);
+        if (Array.isArray(res)) {
+          rawList = res;
+          total = res.length;
+        } else if (res && typeof res === "object") {
+          if (Array.isArray(res.data)) {
+            rawList = res.data;
+          } else if (res.data && typeof res.data === "object") {
+            rawList = res.data.turfs || res.data.items || [];
+            total = res.data.total ?? rawList.length;
+            pages = res.data.totalPages ?? 1;
+          } else {
+            rawList = res.turfs || res.items || [];
+          }
+          total = res.meta?.total ?? res.total ?? total ?? rawList.length;
+          pages =
+            res.meta?.totalPages ??
+            res.totalPages ??
+            Math.max(1, Math.ceil((total || rawList.length) / ITEMS_PER_PAGE));
+        }
 
-  const totalPages = Math.max(1, Math.ceil(filteredTurfs.length / ITEMS_PER_PAGE));
-  const safePage = Math.min(page, totalPages);
-  const paginatedTurfs = filteredTurfs.slice(
-    (safePage - 1) * ITEMS_PER_PAGE,
-    safePage * ITEMS_PER_PAGE
-  );
+        setTurfs(rawList.map(normalizeTurf));
+        setTotalCount(total || rawList.length);
+        setTotalPages(Math.max(1, pages));
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setTurfs([]);
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Unable to load turfs from the server."
+        );
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [query, sportType, city, sortBy, page, reloadTick]);
+
+  const triggerReload = useCallback(() => {
+    setIsLoading(true);
+    setReloadTick((t) => t + 1);
+  }, []);
 
   const resetFilters = () => {
     setQuery("");
-    setSport("All");
+    setSportType("All");
     setCity("All");
     setSortBy("recommended");
     setPage(1);
-    setError(null);
   };
 
   return (
@@ -90,9 +159,8 @@ function TurfsListingContent() {
             Browse Sports Turfs
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Showing {filteredTurfs.length} verified{" "}
-            {filteredTurfs.length === 1 ? "venue" : "venues"} available for
-            booking.
+            Showing {turfs.length} of {totalCount} verified{" "}
+            {totalCount === 1 ? "venue" : "venues"} available for booking.
           </p>
         </div>
       </div>
@@ -119,9 +187,9 @@ function TurfsListingContent() {
           </label>
           <select
             id="sport-filter"
-            value={sport}
+            value={sportType}
             onChange={(e) => {
-              setSport(e.target.value);
+              setSportType(e.target.value);
               setPage(1);
             }}
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none"
@@ -170,9 +238,9 @@ function TurfsListingContent() {
             className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none"
           >
             <option value="recommended">Sort: Recommended</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
-            <option value="rating">Top Rated</option>
+            <option value="pricePerHour:asc">Price: Low to High</option>
+            <option value="pricePerHour:desc">Price: High to Low</option>
+            <option value="rating:desc">Top Rated</option>
           </select>
         </div>
       </div>
@@ -185,9 +253,9 @@ function TurfsListingContent() {
           <ErrorState
             title="Could not load turfs"
             message={error}
-            onRetry={resetFilters}
+            onRetry={triggerReload}
           />
-        ) : paginatedTurfs.length === 0 ? (
+        ) : turfs.length === 0 ? (
           <EmptyState
             title="No turfs match your filters"
             description="Try clearing your search query or selecting a different sport or city."
@@ -197,7 +265,7 @@ function TurfsListingContent() {
         ) : (
           <>
             <div className="grid gap-6 sm:grid-cols-2">
-              {paginatedTurfs.map((turf) => (
+              {turfs.map((turf) => (
                 <article
                   key={turf.id}
                   className="flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-emerald-300 hover:shadow-md"
@@ -205,16 +273,21 @@ function TurfsListingContent() {
                   <div className="h-44 bg-gradient-to-br from-emerald-800 via-emerald-700 to-slate-900 p-5 text-white">
                     <div className="flex items-center justify-between">
                       <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur">
-                        {turf.sport}
+                        {turf.sportType}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/60 px-2.5 py-1 text-xs font-semibold text-amber-300">
-                        <Star className="h-3.5 w-3.5 fill-amber-300" />
-                        {turf.rating} ({turf.reviewCount})
-                      </span>
+                      {typeof turf.rating === "number" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/60 px-2.5 py-1 text-xs font-semibold text-amber-300">
+                          <Star className="h-3.5 w-3.5 fill-amber-300" />
+                          {turf.rating}
+                          {typeof turf.reviewCount === "number"
+                            ? ` (${turf.reviewCount})`
+                            : ""}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-10">
                       <p className="text-xs font-medium text-emerald-200">
-                        {turf.surface}
+                        {turf.surface || turf.city}
                       </p>
                       <h2 className="mt-0.5 text-xl font-bold">{turf.name}</h2>
                     </div>
@@ -229,16 +302,18 @@ function TurfsListingContent() {
                       <p className="mt-2.5 line-clamp-2 text-sm text-slate-500">
                         {turf.description}
                       </p>
-                      <div className="mt-4 flex flex-wrap gap-1.5">
-                        {turf.amenities.slice(0, 3).map((amenity) => (
-                          <span
-                            key={amenity}
-                            className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
-                          >
-                            {amenity}
-                          </span>
-                        ))}
-                      </div>
+                      {turf.amenities.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-1.5">
+                          {turf.amenities.slice(0, 3).map((amenity) => (
+                            <span
+                              key={amenity}
+                              className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700"
+                            >
+                              {amenity}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
@@ -263,13 +338,13 @@ function TurfsListingContent() {
             {/* Pagination */}
             <div className="mt-8 flex items-center justify-between border-t border-slate-200 pt-6">
               <p className="text-sm text-slate-600">
-                Page <span className="font-semibold">{safePage}</span> of{" "}
+                Page <span className="font-semibold">{page}</span> of{" "}
                 <span className="font-semibold">{totalPages}</span>
               </p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={safePage <= 1}
+                  disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -278,7 +353,7 @@ function TurfsListingContent() {
                 </button>
                 <button
                   type="button"
-                  disabled={safePage >= totalPages}
+                  disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >

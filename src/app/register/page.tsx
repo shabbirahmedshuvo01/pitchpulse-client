@@ -4,13 +4,17 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, Trophy, User as UserIcon } from "lucide-react";
-import { useAuth } from "@/components/AuthProvider";
-import { api, ApiError } from "@/lib/api";
-import { getDashboardPathForRole, registerSchema } from "@/lib/types";
+import { extractNormalizedUser, useAuth } from "@/components/AuthProvider";
+import { API_BASE_URL, api, ApiError } from "@/lib/api";
+import {
+  getDashboardPathForRole,
+  registerSchema,
+  toBackendRole,
+} from "@/lib/types";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { refreshUser } = useAuth();
+  const { refreshUser, setUser } = useAuth();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -31,8 +35,17 @@ export default function RegisterPage() {
 
     setIsSubmitting(true);
     try {
-      await api.post("/api/auth/register", parsed.data);
-      const user = await refreshUser();
+      const response = await api.post<unknown>("/api/auth/register", {
+        name: parsed.data.name,
+        email: parsed.data.email,
+        password: parsed.data.password,
+        role: toBackendRole(parsed.data.role),
+      });
+      const immediateUser = extractNormalizedUser(response);
+      if (immediateUser) {
+        setUser(immediateUser);
+      }
+      const user = (await refreshUser()) || immediateUser;
       router.replace(
         user ? getDashboardPathForRole(user.role) : getDashboardPathForRole(role)
       );
@@ -45,6 +58,10 @@ export default function RegisterPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleGoogleSignIn = () => {
+    window.location.assign(`${API_BASE_URL}/api/auth/google`);
   };
 
   return (
@@ -62,14 +79,10 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        {/* Google Sign-In Placeholder */}
+        {/* Google Sign-In */}
         <button
           type="button"
-          onClick={() =>
-            setFormError(
-              "Google Sign-In is a placeholder — connect OAuth endpoint to enable."
-            )
-          }
+          onClick={handleGoogleSignIn}
           className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-emerald-700">
