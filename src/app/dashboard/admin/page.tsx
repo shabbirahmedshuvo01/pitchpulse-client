@@ -79,9 +79,14 @@ function AdminDashboardContent() {
         }
         throw err;
       }),
-      api.get<unknown>("/api/admin/payments").catch(async (err) => {
+     api.get<unknown>("/api/payments/admin/all").catch(async (err) => {
         if (err instanceof ApiError && err.status === 404) {
-          return api.get<unknown>("/api/payments");
+          return api.get<unknown>("/api/admin/payments").catch(async (err2) => {
+            if (err2 instanceof ApiError && err2.status === 404) {
+              return api.get<unknown>("/api/payments");
+            }
+            throw err2;
+          });
         }
         throw err;
       }),
